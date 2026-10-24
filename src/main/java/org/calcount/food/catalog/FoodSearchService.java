@@ -80,6 +80,17 @@ public class FoodSearchService {
         return new AliasResponse(stored.getAlias(), stored.getFoodId(), stored.getHits());
     }
 
+    /** 404 unless every food exists and is shared or owned by the user. */
+    @Transactional(readOnly = true)
+    public void requireVisible(java.util.Collection<Long> foodIds, long userId) {
+        List<Food> found = foods.findAllById(foodIds);
+        boolean allVisible = found.stream()
+                .allMatch(f -> f.getOwnerUserId() == null || f.getOwnerUserId().equals(userId));
+        if (!allVisible || found.size() != foodIds.stream().distinct().count()) {
+            throw new NotFoundException("Some foods were not found");
+        }
+    }
+
     private static void addAll(Map<Long, FoodCandidateView> found, List<FoodCandidateView> views) {
         views.forEach(view -> found.putIfAbsent(view.getId(), view));
     }

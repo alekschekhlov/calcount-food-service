@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -88,6 +89,27 @@ public class MealEntry {
         this.carbs = carbs;
         this.source = source;
         this.localDate = localDate;
+    }
+
+    /** New weight: the snapshot is rescaled proportionally; a piece count no longer applies. */
+    public void rescaleTo(BigDecimal newGrams) {
+        BigDecimal target = newGrams.setScale(1, RoundingMode.HALF_UP);
+        this.kcal = scaled(kcal, target);
+        this.protein = scaled(protein, target);
+        this.fat = scaled(fat, target);
+        this.carbs = scaled(carbs, target);
+        this.grams = target;
+        this.pieces = null;
+    }
+
+    public void softDelete() {
+        if (deletedAt == null) {
+            this.deletedAt = Instant.now();
+        }
+    }
+
+    private BigDecimal scaled(BigDecimal value, BigDecimal target) {
+        return value.multiply(target).divide(grams, 1, RoundingMode.HALF_UP);
     }
 
     public Long getId() {
