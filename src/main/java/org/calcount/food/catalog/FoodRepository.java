@@ -1,8 +1,12 @@
 package org.calcount.food.catalog;
 
+import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.calcount.food.domain.Food;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -82,4 +86,47 @@ interface FoodRepository extends JpaRepository<Food, Long> {
             + "RETURNING a.alias AS \"alias\", a.food_id AS \"foodId\", a.hits AS \"hits\"")
     AliasView upsertAlias(@Param("alias") String alias, @Param("foodId") long foodId,
             @Param("owner") Long ownerUserId);
+
+    /** The user's personal copy of a barcode first, else the shared record. */
+    @Query(nativeQuery = true, value = "SELECT " + COLUMNS + ", 'barcode' AS \"matchType\", "
+            + "CAST(NULL AS double precision) AS \"score\" FROM foods f "
+            + "WHERE f.barcode = :barcode AND " + VISIBLE + " ORDER BY f.owner_user_id NULLS LAST LIMIT 1")
+    List<FoodCandidateView> findByBarcode(@Param("barcode") String barcode, @Param("userId") long userId,
+            @Param("lang") String lang);
+
+    /** The given foods in the given order; order is a Postgres array literal such as {3,1,2}. */
+    @Query(nativeQuery = true, value = "SELECT " + COLUMNS + ", CAST(:matchType AS text) AS \"matchType\", "
+            + "CAST(NULL AS double precision) AS \"score\" FROM foods f WHERE f.id IN (:ids) "
+            + "ORDER BY array_position(CAST(:order AS bigint[]), f.id)")
+    List<FoodCandidateView> findByIds(@Param("ids") Collection<Long> ids, @Param("order") String order,
+            @Param("lang") String lang, @Param("matchType") String matchType);
+
+    /** Caches an outside food. A unique-index conflict (a concurrent import) is a no-op. */
+    @Query(nativeQuery = true, value = "INSERT INTO foods (kind, canonical_name, brand, barcode, kcal_100g, "
+            + "protein_100g, fat_100g, carbs_100g, serving_g, source, source_ref, countries) "
+            + "VALUES ('product', :name, CAST(:brand AS text), CAST(:barcode AS text), :kcal, :protein, :fat, "
+            + ":carbs, CAST(:serving AS numeric), :source, CAST(:sourceRef AS text), CAST(:countries AS text[])) "
+            + "ON CONFLICT DO NOTHING RETURNING id")
+    Optional<Long> insertShared(@Param("name") String name, @Param("brand") String brand,
+            @Param("barcode") String barcode, @Param("kcal") BigDecimal kcal, @Param("protein") BigDecimal protein,
+            @Param("fat") BigDecimal fat, @Param("carbs") BigDecimal carbs, @Param("serving") BigDecimal serving,
+            @Param("source") String source, @Param("sourceRef") String sourceRef,
+            @Param("countries") String countries);
+
+    @Query(nativeQuery = true, value = "SELECT id FROM foods WHERE barcode = :barcode AND owner_user_id IS NULL")
+    Optional<Long> sharedIdByBarcode(@Param("barcode") String barcode);
+
+    @Query(nativeQuery = true, value = "SELECT id FROM foods WHERE source = :source AND source_ref = :ref "
+            + "AND owner_user_id IS NULL")
+    Optional<Long> sharedIdByRef(@Param("source") String source, @Param("ref") String ref);
+
+    @Query(nativeQuery = true, value = "SELECT id FROM foods WHERE kind = 'product' AND barcode IS NULL "
+            + "AND owner_user_id IS NULL AND norm_name(canonical_name) = norm_name(:name) "
+            + "AND norm_name(coalesce(brand, '')) = norm_name(coalesce(CAST(:brand AS text), ''))")
+    Optional<Long> sharedIdByName(@Param("name") String name, @Param("brand") String brand);
+
+    @Modifying
+    @Query(nativeQuery = true, value = "INSERT INTO food_names (food_id, lang, name) VALUES (:foodId, :lang, :name) "
+            + "ON CONFLICT DO NOTHING")
+    void addName(@Param("foodId") long foodId, @Param("lang") String lang, @Param("name") String name);
 }

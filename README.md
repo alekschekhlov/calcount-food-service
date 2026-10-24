@@ -12,6 +12,24 @@ related sections). Schema: `src/main/resources/db/migration/V1__init.sql`, copie
 - Defaults: `jdbc:postgresql://localhost:5432/calories`, user and password `calories`. Override with
   `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`.
 
+## Configuration
+
+| Variable | Source | Meaning |
+| --- | --- | --- |
+| `SPRING_DATASOURCE_URL`, `_USERNAME`, `_PASSWORD` | Secret | PostgreSQL |
+| `USDA_API_KEY` | Secret | USDA FoodData Central key. Blank disables the `usda` and `usda-branded` sources |
+| `OFF_USER_AGENT` | ConfigMap | Required by Open Food Facts, e.g. `CalorieBot/1.0 (you@example.com)` |
+| `OFF_BASE_URL`, `USDA_BASE_URL` | ConfigMap | Default to the public APIs; tests point them at WireMock |
+
+Source chains per country live in `food-sources` (see `application.yml`); a new country is a config
+change. **Quote `"off"`** in YAML: unquoted, YAML 1.1 reads it as the boolean `false`. (`SourceChain`
+maps a stray `false` back to `off`, but write it quoted.) `aesan-import` is named in the Spanish
+reference chain but not implemented yet: it is skipped with a warning.
+
+An outside source that is down is not "not found": `GET /foods/barcode/{code}` answers 503 when
+nothing was found and a source could not answer, so the worker retries instead of asking the user
+for a label photo. Circuit breaker and rate limits are per source (`food.clients.*`).
+
 ## Migrations
 
 Flyway is off in the service. In Kubernetes the same image runs once as a Job (Argo CD PreSync) with

@@ -22,6 +22,9 @@ public class FoodSearchService {
     /** Below this many hits the next, fuzzier step runs. */
     static final int ENOUGH_HITS = 3;
 
+    /** No user has this id: only shared foods are visible. */
+    private static final long NO_USER = -1L;
+
     private final FoodRepository foods;
     private final UserService users;
 
@@ -40,6 +43,16 @@ public class FoodSearchService {
             return List.of(FoodCandidate.of(alias.get(0)));
         }
 
+        return cascade(q, userId, lang, country, limit).stream().map(FoodCandidate::of).toList();
+    }
+
+    /** Full-text then trigram search over the English names of shared foods only (no user, no aliases). */
+    @Transactional(readOnly = true)
+    public List<FoodCandidate> searchShared(String query, int limit) {
+        return cascade(query.trim(), NO_USER, Language.EN, null, limit).stream().map(FoodCandidate::of).toList();
+    }
+
+    private List<FoodCandidateView> cascade(String q, long userId, Language lang, String country, int limit) {
         Map<Long, FoodCandidateView> found = new LinkedHashMap<>();
         addAll(found, foods.fullText(q, userId, lang.code(), lang.code(), lang.textSearchConfig(), country, limit));
         if (found.size() < ENOUGH_HITS && lang != Language.EN) {
@@ -55,7 +68,6 @@ public class FoodSearchService {
                 .sorted(Comparator.comparingInt((FoodCandidateView v) -> tier(v)).thenComparing(
                         Comparator.comparingDouble((FoodCandidateView v) -> v.getScore()).reversed()))
                 .limit(limit)
-                .map(FoodCandidate::of)
                 .toList();
     }
 

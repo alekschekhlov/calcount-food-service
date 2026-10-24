@@ -1,0 +1,59 @@
+package org.calcount.food.catalog;
+
+import java.util.List;
+import java.util.Optional;
+import org.calcount.food.domain.Language;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Barcode lookup in our own data and caching of foods that outside sources found. */
+@Service
+public class FoodCatalog {
+
+    private final FoodRepository foods;
+
+    FoodCatalog(FoodRepository foods) {
+        this.foods = foods;
+    }
+
+    /** The user's personal copy first, else the shared record. */
+    @Transactional(readOnly = true)
+    public Optional<FoodCandidate> byBarcode(String barcode, long userId, Language lang) {
+        return foods.findByBarcode(barcode, userId, lang.code()).stream().findFirst().map(FoodCandidate::of);
+    }
+
+    /**
+     * Saves an outside food as a shared record, or finds the one already saved: the barcode or
+     * (source, source_ref) is the key, so a repeat or a concurrent import is an upsert. All names
+     * are added; existing ones stay.
+     */
+    @Transactional
+    public FoodCandidate importFood(FoodData data, Language lang, String matchType) {
+        long id = existingId(data).or(() -> insert(data)).or(() -> existingId(data))
+                .orElseThrow(() -> new IllegalStateException("Could not save food " + data.canonicalName()));
+        data.names().forEach(name -> foods.addName(id, name.lang().code(), name.name()));
+        return foods.findByIds(List.of(id), "{" + id + "}", lang.code(), matchType).stream().findFirst()
+                .map(FoodCandidate::of).orElseThrow();
+    }
+
+    /** The same foods as {@link #importFood}, in order, for a list of results. */
+    @Transactional
+    public List<FoodCandidate> importAll(List<FoodData> data, Language lang, String matchType) {
+        return data.stream().map(food -> importFood(food, lang, matchType)).distinct().toList();
+    }
+
+    private Optional<Long> existingId(FoodData data) {
+        if (data.barcode() != null) {
+            return foods.sharedIdByBarcode(data.barcode());
+        }
+        return foods.sharedIdByRef(data.source().wire(), data.sourceRef())
+                .or(() -> foods.sharedIdByName(data.canonicalName(), data.brand()));
+    }
+
+    private Optional<Long> insert(FoodData data) {
+        Nutrients n = data.per100g();
+        String countries = "{" + String.join(",", data.countries()) + "}";
+        return foods.insertShared(data.canonicalName(), data.brand(), data.barcode(), n.kcal(), n.protein(),
+                n.fat(), n.carbs(), data.servingG(), data.source().wire(), data.sourceRef(), countries);
+    }
+}

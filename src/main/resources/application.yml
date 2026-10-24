@@ -39,3 +39,30 @@ management:
           include: livenessState
         readiness:
           include: readinessState,db
+
+food:
+  clients:
+    off:
+      base-url: ${OFF_BASE_URL:https://world.openfoodfacts.org}
+      # Open Food Facts requires a descriptive User-Agent, e.g. "CalorieBot/1.0 (you@example.com)".
+      user-agent: ${OFF_USER_AGENT:CalorieBot/1.0 (set OFF_USER_AGENT)}
+    usda:
+      base-url: ${USDA_BASE_URL:https://api.nal.usda.gov}
+      api-key: ${USDA_API_KEY:}
+
+# Source chains per country (ISO code, or default). Ids: local, off, usda, usda-branded, label-photo.
+# Quote "off": unquoted, YAML 1.1 reads it as the boolean false.
+# aesan-import (Spain) is listed in the spec but not implemented yet: it is skipped with a warning.
+food-sources:
+  default:
+    barcode: [local, "off", label-photo]
+    reference: [local, usda]
+  US:
+    barcode: [local, "off", usda-branded, label-photo]
+    reference: [local, usda]
+  ES:
+    barcode: [local, "off", label-photo]
+    reference: [local, aesan-import, usda]
+  RU:
+    barcode: [local, "off", label-photo]
+    reference: [local, usda]
