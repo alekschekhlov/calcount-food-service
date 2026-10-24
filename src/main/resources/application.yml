@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: food-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/calories}
+    username: ${SPRING_DATASOURCE_USERNAME:calories}
+    password: ${SPRING_DATASOURCE_PASSWORD:calories}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    # Migrations run as a Kubernetes Job (profile "migrate"), not at application start.
+    enabled: false
+
+server:
+  shutdown: graceful
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        # Liveness never looks at external dependencies: a Postgres outage must not restart pods.
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db

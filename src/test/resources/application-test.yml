@@ -1,0 +1,8 @@
+spring:
+  flyway:
+    enabled: true
+management:
+  endpoint:
+    health:
+      # Tests assert which indicators belong to which probe group.
+      show-components: always

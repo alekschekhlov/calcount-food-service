@@ -1,0 +1,4 @@
+# Local development against docker compose (Postgres on localhost:5432). Flyway runs at start.
+spring:
+  flyway:
+    enabled: true

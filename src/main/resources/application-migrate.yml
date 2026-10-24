@@ -1,0 +1,6 @@
+# One-shot migration run: Flyway applies the migrations, then the JVM exits (no web server).
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
