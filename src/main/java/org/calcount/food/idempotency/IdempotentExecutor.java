@@ -11,6 +11,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -37,7 +38,8 @@ public class IdempotentExecutor {
 
     public IdempotentExecutor(JdbcClient jdbc, JsonMapper mapper, IdempotencyProperties properties) {
         this.jdbc = jdbc;
-        this.mapper = mapper;
+        // Sorted map keys: the request hash must be the same on every replica and after a restart.
+        this.mapper = mapper.rebuild().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
         this.properties = properties;
     }
 
