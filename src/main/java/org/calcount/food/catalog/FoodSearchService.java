@@ -1,0 +1,90 @@
+package org.calcount.food.catalog;
+
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.calcount.food.domain.Food;
+import org.calcount.food.domain.Language;
+import org.calcount.food.user.UserService;
+import org.calcount.food.web.InvalidRequestException;
+import org.calcount.food.web.NotFoundException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The search cascade over our own data (spec: Search cascade). Whether a candidate fits (boiled
+ * versus dry buckwheat) is Claude's call; this service only ranks.
+ */
+@Service
+public class FoodSearchService {
+
+    /** Below this many hits the next, fuzzier step runs. */
+    static final int ENOUGH_HITS = 3;
+
+    private final FoodRepository foods;
+    private final UserService users;
+
+    FoodSearchService(FoodRepository foods, UserService users) {
+        this.foods = foods;
+        this.users = users;
+    }
+
+    @Transactional(readOnly = true)
+    public List<FoodCandidate> search(String query, long userId, Language lang, String country, int limit) {
+        users.languageOf(userId);
+        String q = query.trim();
+
+        var alias = foods.findByAlias(q, userId, lang.code());
+        if (!alias.isEmpty()) {
+            return List.of(FoodCandidate.of(alias.get(0)));
+        }
+
+        Map<Long, FoodCandidateView> found = new LinkedHashMap<>();
+        addAll(found, foods.fullText(q, userId, lang.code(), lang.code(), lang.textSearchConfig(), country, limit));
+        if (found.size() < ENOUGH_HITS && lang != Language.EN) {
+            addAll(found, foods.fullText(q, userId, lang.code(), "en", Language.EN.textSearchConfig(), country, limit));
+        }
+        if (found.size() < ENOUGH_HITS) {
+            addAll(found, foods.trigram(q, userId, lang.code(), limit));
+        }
+
+        // Full-text hits before trigram hits: their scores are on different scales and a fuzzy
+        // match must not outrank a real one. Within a step, by score.
+        return found.values().stream()
+                .sorted(Comparator.comparingInt((FoodCandidateView v) -> tier(v)).thenComparing(
+                        Comparator.comparingDouble((FoodCandidateView v) -> v.getScore()).reversed()))
+                .limit(limit)
+                .map(FoodCandidate::of)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<FoodCandidate> recent(long userId, int limit) {
+        Language lang = users.languageOf(userId);
+        return foods.recent(userId, lang.code(), limit).stream().map(FoodCandidate::of).toList();
+    }
+
+    /** Upserts an alias; a personal food gets a personal alias, a shared food a shared one. */
+    @Transactional
+    public AliasResponse addAlias(AliasRequest request) {
+        users.languageOf(request.userId());
+        Food food = foods.findById(request.foodId())
+                .filter(f -> f.getOwnerUserId() == null || f.getOwnerUserId().equals(request.userId()))
+                .orElseThrow(() -> new NotFoundException("Food " + request.foodId() + " not found"));
+        String normalized = foods.normalize(request.alias());
+        if (normalized == null || normalized.codePoints().noneMatch(Character::isLetterOrDigit)) {
+            throw new InvalidRequestException("The alias must contain a letter or a digit");
+        }
+        AliasView stored = foods.upsertAlias(request.alias(), food.getId(), food.getOwnerUserId());
+        return new AliasResponse(stored.getAlias(), stored.getFoodId(), stored.getHits());
+    }
+
+    private static void addAll(Map<Long, FoodCandidateView> found, List<FoodCandidateView> views) {
+        views.forEach(view -> found.putIfAbsent(view.getId(), view));
+    }
+
+    private static int tier(FoodCandidateView view) {
+        return "fts".equals(view.getMatchType()) ? 0 : 1;
+    }
+}

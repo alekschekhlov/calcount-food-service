@@ -69,6 +69,10 @@ public class UserService {
         return UserResponse.of(user);
     }
 
+    public Language languageOf(long id) {
+        return users.findById(id).orElseThrow(() -> new NotFoundException("User " + id + " not found")).getLanguage();
+    }
+
     public boolean exists(long id) {
         return users.existsById(id);
     }
