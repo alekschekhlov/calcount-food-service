@@ -13,14 +13,16 @@ import org.hibernate.annotations.CreationTimestamp;
 @Table(name = "users")
 public class AppUser {
 
+    /** Used while the user has no time zone or language of their own (the columns are null). */
+    public static final String DEFAULT_TIMEZONE = "UTC";
+    public static final Language DEFAULT_LANGUAGE = Language.EN;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
     private String timezone;
 
-    @Column(nullable = false)
     private Language language;
 
     private String country;
@@ -47,7 +49,7 @@ public class AppUser {
     }
 
     public String getTimezone() {
-        return timezone;
+        return timezone != null ? timezone : DEFAULT_TIMEZONE;
     }
 
     public void setTimezone(String timezone) {
@@ -55,7 +57,7 @@ public class AppUser {
     }
 
     public Language getLanguage() {
-        return language;
+        return language != null ? language : DEFAULT_LANGUAGE;
     }
 
     public void setLanguage(Language language) {

@@ -13,9 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UserService {
 
-    static final String DEFAULT_TIMEZONE = "Europe/Moscow";
-    static final Language DEFAULT_LANGUAGE = Language.RU;
-
     private static final Set<String> PROVIDERS = Set.of("telegram");
     private static final int MAX_EXTERNAL_ID = 128;
     private static final Set<String> ZONES = ZoneId.getAvailableZoneIds();
@@ -48,11 +45,12 @@ public class UserService {
             known.get().touch();
             return UserResponse.of(users.findById(known.get().getUserId()).orElseThrow());
         }
-        String timezone = defaults == null || defaults.timezone() == null
-                ? DEFAULT_TIMEZONE : checkedZone(defaults.timezone());
+        // A missing default stays null in the database; AppUser reads it as UTC / English.
+        String timezone = defaults == null || defaults.timezone() == null ? null : checkedZone(defaults.timezone());
         Language language = defaults == null || defaults.language() == null
-                ? DEFAULT_LANGUAGE : checkedLanguage(defaults.language());
-        AppUser user = users.save(new AppUser(timezone, language, countries.countryOf(timezone).orElse(null)));
+                ? null : checkedLanguage(defaults.language());
+        String country = timezone == null ? null : countries.countryOf(timezone).orElse(null);
+        AppUser user = users.save(new AppUser(timezone, language, country));
         identities.save(new UserIdentity(provider, externalId, user.getId()));
         return UserResponse.of(user);
     }

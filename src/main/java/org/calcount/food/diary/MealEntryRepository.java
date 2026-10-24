@@ -20,7 +20,7 @@ interface MealEntryRepository extends JpaRepository<MealEntry, Long> {
                                       pieces, kcal, protein, fat, carbs, source, local_date)
             SELECT :userId, CAST(:foodId AS bigint), :requestId, CAST(:itemIndex AS smallint), :rawText,
                    :displayName, :grams, CAST(:pieces AS numeric), :kcal, :protein, :fat, :carbs, :source,
-                   CAST((now() AT TIME ZONE u.timezone) AS date)
+                   CAST((now() AT TIME ZONE coalesce(u.timezone, 'UTC')) AS date)
             FROM users u WHERE u.id = :userId
             ON CONFLICT ON CONSTRAINT meal_entries_idem_uq DO UPDATE SET request_id = EXCLUDED.request_id
             RETURNING id""")

@@ -10,7 +10,9 @@ import org.calcount.food.domain.Language;
 import org.calcount.food.idempotency.IdempotencyKeyInterceptor;
 import org.calcount.food.idempotency.IdempotentExecutor;
 import org.calcount.food.idempotency.IdempotentResponse;
+import org.calcount.food.user.UserService;
 import org.calcount.food.web.InvalidRequestException;
+import org.calcount.food.web.NotFoundException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,11 +26,26 @@ import org.springframework.web.bind.annotation.RestController;
 class FoodController {
 
     private final FoodSearchService search;
+    private final FoodCatalog catalog;
+    private final UserService users;
     private final IdempotentExecutor executor;
 
-    FoodController(FoodSearchService search, IdempotentExecutor executor) {
+    FoodController(FoodSearchService search, FoodCatalog catalog, UserService users, IdempotentExecutor executor) {
         this.search = search;
+        this.catalog = catalog;
+        this.users = users;
         this.executor = executor;
+    }
+
+    /** One food the user may see; the name is in lang, else in the user's language. */
+    @GetMapping("/foods/{id}")
+    FoodCandidate byId(@PathVariable long id, @RequestParam long userId,
+            @RequestParam(required = false) String lang) {
+        Language language = lang != null ? language(lang) : Language.parse(users.get(userId).language())
+                .orElse(Language.EN);
+        users.get(userId);
+        return catalog.byId(id, userId, language)
+                .orElseThrow(() -> new NotFoundException("Food " + id + " not found"));
     }
 
     @GetMapping("/foods/search")

@@ -39,8 +39,8 @@ CREATE FUNCTION norm_name(t text) RETURNS text
 -- ---------------------------------------------------------------------------
 CREATE TABLE users (
     id              bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,   -- internal, never shown
-    timezone        text        NOT NULL DEFAULT 'Europe/Moscow',
-    language        text        NOT NULL DEFAULT 'ru' CHECK (language IN ('ru', 'es', 'en')),
+    timezone        text,                                                -- IANA zone; null = UTC (applied in code)
+    language        text        CHECK (language IN ('ru', 'es', 'en')),  -- null = en (applied in code)
     country         text        CHECK (country ~ '^[A-Z]{2}$'),          -- ISO 3166-1 alpha-2
     daily_goal_kcal integer     CHECK (daily_goal_kcal > 0),
     share_off       boolean     NOT NULL DEFAULT false,                  -- /share_off opt-in
@@ -305,7 +305,7 @@ CREATE INDEX replies_sent_cleanup_idx ON replies_sent (sent_at);
 -- INSERT INTO meal_entries (user_id, food_id, request_id, item_index, raw_text, display_name,
 --                           grams, pieces, kcal, protein, fat, carbs, source, local_date)
 -- SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
---        (now() AT TIME ZONE u.timezone)::date
+--        (now() AT TIME ZONE coalesce(u.timezone, 'UTC'))::date
 -- FROM users u WHERE u.id = $1
 -- ON CONFLICT ON CONSTRAINT meal_entries_idem_uq
 -- DO UPDATE SET request_id = EXCLUDED.request_id
@@ -335,5 +335,5 @@ CREATE INDEX replies_sent_cleanup_idx ON replies_sent (sent_at);
 --        sum(fat) AS fat, sum(carbs) AS carbs
 -- FROM meal_entries m JOIN users u ON u.id = m.user_id
 -- WHERE m.user_id = $1
---   AND m.local_date = (now() AT TIME ZONE u.timezone)::date
+--   AND m.local_date = (now() AT TIME ZONE coalesce(u.timezone, 'UTC'))::date
 --   AND m.deleted_at IS NULL;

@@ -22,6 +22,18 @@ public class FoodCatalog {
         return foods.findByBarcode(barcode, userId, lang.code()).stream().findFirst().map(FoodCandidate::of);
     }
 
+    /** One food by id, if the user may see it (shared, or their own). */
+    @Transactional(readOnly = true)
+    public Optional<FoodCandidate> byId(long id, long userId, Language lang) {
+        boolean visible = foods.findById(id)
+                .filter(food -> food.getOwnerUserId() == null || food.getOwnerUserId().equals(userId)).isPresent();
+        if (!visible) {
+            return Optional.empty();
+        }
+        return foods.findByIds(List.of(id), "{" + id + "}", lang.code(), "direct").stream().findFirst()
+                .map(FoodCandidate::of);
+    }
+
     /**
      * Saves an outside food as a shared record, or finds the one already saved: the barcode or
      * (source, source_ref) is the key, so a repeat or a concurrent import is an upsert. All names

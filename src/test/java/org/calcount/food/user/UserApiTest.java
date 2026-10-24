@@ -40,9 +40,12 @@ class UserApiTest {
         assertThat(response.status()).isEqualTo(200);
         var user = response.json();
         assertThat(user.get("id").asLong()).isPositive();
-        assertThat(user.get("timezone").asString()).isEqualTo("Europe/Moscow");
-        assertThat(user.get("language").asString()).isEqualTo("ru");
-        assertThat(user.get("country").asString()).isEqualTo("RU");
+        assertThat(user.get("timezone").asString()).isEqualTo("UTC");
+        assertThat(user.get("language").asString()).isEqualTo("en");
+        assertThat(user.get("country").isNull()).isTrue();
+        // The defaults live in code: the row itself keeps nulls.
+        assertThat(jdbc.sql("SELECT timezone IS NULL AND language IS NULL FROM users WHERE id = :id")
+                .param("id", user.get("id").asLong()).query(Boolean.class).single()).isTrue();
         assertThat(user.get("shareOff").asBoolean()).isFalse();
     }
 
