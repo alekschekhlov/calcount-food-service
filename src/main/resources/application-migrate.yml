@@ -4,3 +4,6 @@ spring:
     web-application-type: none
   flyway:
     enabled: true
+food:
+  jobs:
+    enabled: false
