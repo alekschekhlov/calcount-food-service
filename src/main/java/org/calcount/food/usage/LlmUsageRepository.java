@@ -8,8 +8,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Token counters ({@code llm_usage_daily}); written only by the native upsert, read through the derived query. */
 interface LlmUsageRepository extends JpaRepository<LlmUsageDaily, LlmUsageDaily.Id> {
 
+    /**
+     * Atomic upsert: the first call of a (user, date, model) inserts requests = 1, later calls add
+     * to the counters in SQL, so concurrent requests do not lose updates (a read-modify-write
+     * through the entity would).
+     */
     @Modifying
     @Query(nativeQuery = true, value = """
             INSERT INTO llm_usage_daily AS d (user_id, usage_date, model, requests, input_tokens,
@@ -25,6 +31,7 @@ interface LlmUsageRepository extends JpaRepository<LlmUsageDaily, LlmUsageDaily.
             @Param("input") long input, @Param("output") long output, @Param("cacheRead") long cacheRead,
             @Param("cacheWrite") long cacheWrite);
 
+    /** Counters of a user for dates from..to inclusive, by date then model. */
     List<LlmUsageDaily> findByIdUserIdAndIdUsageDateBetweenOrderByIdUsageDateAscIdModelAsc(
             long userId, LocalDate from, LocalDate to);
 }

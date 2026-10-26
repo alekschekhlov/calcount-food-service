@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 @Table(name = "food_names")
 public class FoodName {
 
+    /** Primary key (food_id, lang, name): a food may have several names per language. */
     @Embeddable
     public record Id(Long foodId, Language lang, String name) {}
 
@@ -21,10 +22,12 @@ public class FoodName {
 
     protected FoodName() {}
 
+    /** A name of the food in one language. */
     public FoodName(Long foodId, Language lang, String name) {
         this.id = new Id(foodId, lang, name);
     }
 
+    /** The composite key. */
     public Id getId() {
         return id;
     }

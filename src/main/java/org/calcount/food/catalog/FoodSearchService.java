@@ -33,6 +33,14 @@ public class FoodSearchService {
         this.users = users;
     }
 
+    /**
+     * Search cascade: the user's alias (one hit ends the search), else full text in the user's
+     * language, English full text when fewer than {@value #ENOUGH_HITS} found, then trigrams.
+     *
+     * @param country the user's ISO country for the ranking boost, may be null
+     * @return up to {@code limit} candidates, best first; empty when nothing matches
+     * @throws NotFoundException if the user does not exist
+     */
     @Transactional(readOnly = true)
     public List<FoodCandidate> search(String query, long userId, Language lang, String country, int limit) {
         users.languageOf(userId);
@@ -52,6 +60,7 @@ public class FoodSearchService {
         return cascade(query.trim(), NO_USER, Language.EN, null, limit).stream().map(FoodCandidate::of).toList();
     }
 
+    /** Steps 2 and 3 of the cascade (full text, English full text, trigrams), merged by food id and ranked. */
     private List<FoodCandidateView> cascade(String q, long userId, Language lang, String country, int limit) {
         Map<Long, FoodCandidateView> found = new LinkedHashMap<>();
         addAll(found, foods.fullText(q, userId, lang.code(), lang.code(), lang.textSearchConfig(), country, limit));
@@ -71,13 +80,23 @@ public class FoodSearchService {
                 .toList();
     }
 
+    /**
+     * The user's recent foods, newest first, named in the user's language.
+     *
+     * @throws NotFoundException if the user does not exist
+     */
     @Transactional(readOnly = true)
     public List<FoodCandidate> recent(long userId, int limit) {
         Language lang = users.languageOf(userId);
         return foods.recent(userId, lang.code(), limit).stream().map(FoodCandidate::of).toList();
     }
 
-    /** Upserts an alias; a personal food gets a personal alias, a shared food a shared one. */
+    /**
+     * Upserts an alias; a personal food gets a personal alias, a shared food a shared one.
+     *
+     * @throws NotFoundException if the user does not exist or the food is missing or another user's
+     * @throws InvalidRequestException (400) if the normalized alias has no letter or digit
+     */
     @Transactional
     public AliasResponse addAlias(AliasRequest request) {
         users.languageOf(request.userId());
@@ -92,7 +111,11 @@ public class FoodSearchService {
         return new AliasResponse(stored.getAlias(), stored.getFoodId(), stored.getHits());
     }
 
-    /** 404 unless every food exists and is shared or owned by the user. */
+    /**
+     * Checks that every food exists and is shared or owned by the user.
+     *
+     * @throws NotFoundException (404) otherwise; one message for both cases, so foreign ids are not revealed
+     */
     @Transactional(readOnly = true)
     public void requireVisible(java.util.Collection<Long> foodIds, long userId) {
         List<Food> found = foods.findAllById(foodIds);

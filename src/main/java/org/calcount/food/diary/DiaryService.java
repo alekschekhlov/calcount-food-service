@@ -15,9 +15,15 @@ import org.calcount.food.web.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Diary entries and day totals. Entries are snapshots of nutrients and are soft-deleted
+ * ({@code deleted_at}), never removed. Days are {@code local_date}s in the user's time zone.
+ * Callers wrap writes in {@code IdempotentExecutor}; the methods here are transactional on their own.
+ */
 @Service
 class DiaryService {
 
+    /** Longest allowed {@code from}..{@code to} span of a range query, in days. */
     static final long MAX_RANGE_DAYS = 366;
 
     private final MealEntryRepository entries;
@@ -30,6 +36,15 @@ class DiaryService {
         this.foods = foods;
     }
 
+    /**
+     * Logs a batch of items of one message. Re-sending the same (requestId, itemIndex) returns the
+     * existing entry ids and inserts nothing; the nutrients of an item that already exists are
+     * not updated. {@code local_date} is today in the user's time zone, set by the database.
+     *
+     * @return the entry id per itemIndex and the totals of the day of the first entry
+     * @throws NotFoundException (404) if the user or a referenced food is missing or not visible
+     * @throws InvalidRequestException (400) on a duplicate itemIndex within the batch
+     */
     @Transactional
     EntriesResponse record(EntriesRequest request) {
         long userId = request.userId();
@@ -53,6 +68,12 @@ class DiaryService {
         return new EntriesResponse(refs, totals(userId, date));
     }
 
+    /**
+     * Sets a new weight; nutrients are rescaled proportionally and a piece count is dropped. The
+     * absolute weight makes a repeat harmless.
+     *
+     * @throws NotFoundException (404) if the entry does not exist, is deleted, or is not the user's
+     */
     @Transactional
     EntryChangeResponse edit(long entryId, EditRequest request) {
         MealEntry entry = entries.findByIdAndUserIdAndDeletedAtIsNull(entryId, request.userId())
@@ -68,6 +89,11 @@ class DiaryService {
         entries.findByIdAndUserIdAndDeletedAtIsNull(entryId, userId).ifPresent(MealEntry::softDelete);
     }
 
+    /**
+     * Soft-deletes the user's latest live entry (highest id).
+     *
+     * @throws NotFoundException (404) if the user does not exist or has nothing to undo
+     */
     @Transactional
     EntryChangeResponse undo(long userId) {
         users.get(userId);
@@ -78,6 +104,12 @@ class DiaryService {
         return new EntryChangeResponse(EntryView.of(entry), totals(userId, entry.getLocalDate()));
     }
 
+    /**
+     * Live entries and totals of one day.
+     *
+     * @param date the day, or null for today in the user's time zone
+     * @throws NotFoundException (404) if the user does not exist
+     */
     @Transactional(readOnly = true)
     DayResponse day(long userId, LocalDate date) {
         String timezone = users.get(userId).timezone();
@@ -87,6 +119,13 @@ class DiaryService {
         return new DayResponse(day, list, totals(userId, day));
     }
 
+    /**
+     * Daily totals from {@code from} to {@code to} inclusive, one element per day with zeros for
+     * empty days.
+     *
+     * @throws InvalidRequestException (400) if {@code from} is after {@code to} or the span exceeds {@link #MAX_RANGE_DAYS}
+     * @throws NotFoundException (404) if the user does not exist
+     */
     @Transactional(readOnly = true)
     List<DayTotals> range(long userId, LocalDate from, LocalDate to) {
         if (from.isAfter(to)) {
@@ -102,6 +141,7 @@ class DiaryService {
                 .toList();
     }
 
+    /** Sums of live entries of one day; zeros when there are none. */
     private DayTotals totals(long userId, LocalDate date) {
         TotalsView t = entries.totals(userId, date);
         return new DayTotals(date, t.getEntries().intValue(), t.getKcal(), t.getProtein(), t.getFat(), t.getCarbs());

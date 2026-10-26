@@ -10,6 +10,10 @@ import org.calcount.food.web.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Users and the client accounts (identities) behind them. A user's time zone and language may be
+ * null in the database (a client that gave none); the entity then reads them as UTC and English.
+ */
 @Service
 public class UserService {
 
@@ -29,7 +33,13 @@ public class UserService {
 
     /**
      * Get or create the user behind a client account. The defaults only apply on creation; after
-     * that the stored values win (changed by /lang, /tz, /country).
+     * that the stored values win (changed by /lang, /tz, /country). A transaction-scoped advisory
+     * lock on provider and external id serializes two first messages of one account, so they
+     * create one user, not two. The country default comes from the time zone ({@link TimeZoneCountries}).
+     *
+     * @param defaults values for a new user, may be null
+     * @throws InvalidRequestException (400) for an unknown provider, a blank or over-long external id,
+     *         an unknown time zone or an unsupported language
      */
     @Transactional
     public UserResponse resolveIdentity(String provider, String externalId, IdentityRequest defaults) {
@@ -55,6 +65,13 @@ public class UserService {
         return UserResponse.of(user);
     }
 
+    /**
+     * Replaces the user's settings (PUT semantics: every field is set, a null goal clears it). A
+     * missing country is derived from the time zone.
+     *
+     * @throws NotFoundException (404) if the user does not exist
+     * @throws InvalidRequestException (400) for an unknown time zone or unsupported language
+     */
     @Transactional
     public UserResponse update(long id, UserUpdateRequest request) {
         AppUser user = users.findById(id).orElseThrow(() -> new NotFoundException("User " + id + " not found"));
@@ -67,14 +84,20 @@ public class UserService {
         return UserResponse.of(user);
     }
 
+    /** @throws NotFoundException (404) if the user does not exist */
     public UserResponse get(long id) {
         return UserResponse.of(users.findById(id).orElseThrow(() -> new NotFoundException("User " + id + " not found")));
     }
 
+    /** The user's language, English when none is stored.
+     *
+     * @throws NotFoundException (404) if the user does not exist
+     */
     public Language languageOf(long id) {
         return users.findById(id).orElseThrow(() -> new NotFoundException("User " + id + " not found")).getLanguage();
     }
 
+    /** Whether a user with this id exists. */
     public boolean exists(long id) {
         return users.existsById(id);
     }

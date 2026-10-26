@@ -21,6 +21,11 @@ public class IdempotencyCleanup {
         this.properties = properties;
     }
 
+    /**
+     * Runs daily (cron {@code food.idempotency.cleanup-cron}, default 03:17) in one transaction.
+     * Both retentions equal the retention of the Kafka topic, so a redelivered message never
+     * outlives its key.
+     */
     @Scheduled(cron = "${food.idempotency.cleanup-cron:0 17 3 * * *}")
     @Transactional
     public void deleteExpired() {

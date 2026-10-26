@@ -9,11 +9,20 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/**
+ * Diary rows. The insert and the sums are native SQL: the insert needs {@code ON CONFLICT ... RETURNING}
+ * and the user's time zone, the sums run in the database instead of loading entries. Derived queries
+ * all filter {@code deleted_at IS NULL}, so soft-deleted entries stay invisible.
+ */
 interface MealEntryRepository extends JpaRepository<MealEntry, Long> {
 
     /**
      * Idempotent insert: UNIQUE (request_id, item_index) turns a repeat into a no-op update, which
-     * makes RETURNING hand back the existing id. local_date is "today" in the user's time zone.
+     * makes RETURNING hand back the existing id (a plain DO NOTHING returns no row). local_date is
+     * "today" in the user's time zone; a user without a zone counts as UTC. If the user does not
+     * exist the SELECT yields no row and the result is null.
+     *
+     * @return the id of the new or already existing entry
      */
     @Query(nativeQuery = true, value = """
             INSERT INTO meal_entries (user_id, food_id, request_id, item_index, raw_text, display_name, grams,
@@ -31,12 +40,16 @@ interface MealEntryRepository extends JpaRepository<MealEntry, Long> {
             @Param("protein") java.math.BigDecimal protein, @Param("fat") java.math.BigDecimal fat,
             @Param("carbs") java.math.BigDecimal carbs, @Param("source") String source);
 
+    /** A live entry of this user; empty for a missing, deleted or foreign entry. */
     Optional<MealEntry> findByIdAndUserIdAndDeletedAtIsNull(long id, long userId);
 
+    /** The user's latest live entry (what /undo removes). */
     Optional<MealEntry> findFirstByUserIdAndDeletedAtIsNullOrderByIdDesc(long userId);
 
+    /** Live entries of one day in the order they were logged. */
     List<MealEntry> findByUserIdAndLocalDateAndDeletedAtIsNullOrderByIdAsc(long userId, LocalDate localDate);
 
+    /** Sums of live entries of one day; kcal and macros are zero, not null, for an empty day. */
     @Query(nativeQuery = true, value = """
             SELECT count(*) AS "entries", COALESCE(sum(kcal), 0) AS "kcal", COALESCE(sum(protein), 0) AS "protein",
                    COALESCE(sum(fat), 0) AS "fat", COALESCE(sum(carbs), 0) AS "carbs"
@@ -44,7 +57,7 @@ interface MealEntryRepository extends JpaRepository<MealEntry, Long> {
             WHERE user_id = :userId AND local_date = :date AND deleted_at IS NULL""")
     TotalsView totals(@Param("userId") long userId, @Param("date") LocalDate date);
 
-    /** One row per day of the range, zeros for days without entries. */
+    /** One row per day of the range, zeros for days without entries (days come from generate_series, entries are LEFT JOINed). */
     @Query(nativeQuery = true, value = """
             SELECT CAST(d.day AS text) AS "date", count(m.id) AS "entries", COALESCE(sum(m.kcal), 0) AS "kcal",
                    COALESCE(sum(m.protein), 0) AS "protein", COALESCE(sum(m.fat), 0) AS "fat",

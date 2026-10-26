@@ -13,7 +13,14 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
-/** A product or a personal recipe; nutrients per 100 g. owner_user_id null means shared. */
+/**
+ * A product or a personal recipe ({@code foods}); nutrients per 100 g. {@code owner_user_id} null
+ * means shared, otherwise the food is personal and visible to its owner only. Display names live in
+ * {@link FoodName}, not here. The database enforces ranges and that macros sum to at most 100.5 g
+ * per 100 g. Outside foods are inserted by native SQL in {@code FoodRepository}. The columns with
+ * {@code _100g} or {@code _g} carry explicit {@code @Column} names because the snake_case naming
+ * strategy would map {@code kcal100g} to {@code kcal100g}, not {@code kcal_100g}.
+ */
 @Entity
 @Table(name = "foods")
 public class Food {
@@ -22,62 +29,82 @@ public class Food {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Product or recipe; a recipe always has an owner. */
     @Column(nullable = false)
     private FoodKind kind;
 
+    /** Internal name (English where known); what users see is chosen from {@link FoodName}. */
     @Column(nullable = false)
     private String canonicalName;
 
+    /** Brand, null for generic foods. */
     private String brand;
 
+    /** Normalized barcode of 8 to 14 digits; null for generic foods and recipes. */
     private String barcode;
 
+    /** Energy in kcal per 100 g, 0 to 900, one decimal. */
     @Column(name = "kcal_100g", nullable = false, precision = 5, scale = 1)
     private BigDecimal kcal100g;
 
+    /** Protein in g per 100 g, 0 to 100. */
     @Column(name = "protein_100g", nullable = false, precision = 4, scale = 1)
     private BigDecimal protein100g;
 
+    /** Fat in g per 100 g, 0 to 100. */
     @Column(name = "fat_100g", nullable = false, precision = 4, scale = 1)
     private BigDecimal fat100g;
 
+    /** Carbohydrates in g per 100 g, 0 to 100. */
     @Column(name = "carbs_100g", nullable = false, precision = 4, scale = 1)
     private BigDecimal carbs100g;
 
+    /** Typical portion or one piece in g; null when unknown. */
     @Column(name = "serving_g", precision = 6, scale = 1)
     private BigDecimal servingG;
 
+    /** Where the values come from. */
     @Column(nullable = false)
     private Source source;
 
+    /** Id in the source (Open Food Facts code, USDA fdcId); with {@code source} unique among shared foods. */
     private String sourceRef;
 
+    /** Trust level; new rows start as {@link Verification#VERIFIED}. */
     @Column(nullable = false)
     private Verification verification = Verification.VERIFIED;
 
+    /** When the record was last compared with Open Food Facts for an upgrade; null if never. */
     private Instant offCheckedAt;
 
+    /** ISO country codes where the product is sold, used to rank search results; empty when unknown. */
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(nullable = false, columnDefinition = "text[]")
     private String[] countries = new String[0];
 
+    /** Owner; null means a shared food. */
     private Long ownerUserId;
 
+    /** Weight of the finished dish in g; recipes only, null for products. */
     @Column(name = "cooked_weight_g", precision = 7, scale = 1)
     private BigDecimal cookedWeightG;
 
+    /** Number of pieces the recipe makes; recipes only. */
     private Integer pieces;
 
+    /** Set by Hibernate on insert. */
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Refreshed by Hibernate on every update. */
     @UpdateTimestamp
     @Column(nullable = false)
     private Instant updatedAt;
 
     protected Food() {}
 
+    /** A food with the required fields; the rest is set through the setters. */
     public Food(FoodKind kind, String canonicalName, BigDecimal kcal100g, BigDecimal protein100g,
             BigDecimal fat100g, BigDecimal carbs100g, Source source) {
         this.kind = kind;

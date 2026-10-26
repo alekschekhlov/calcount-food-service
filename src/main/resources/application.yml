@@ -66,3 +66,9 @@ food-sources:
   RU:
     barcode: [local, "off", label-photo]
     reference: [local, usda]
+
+springdoc:
+  # Stable key order, so docs/openapi.yaml only changes when the API does.
+  writer-with-order-by-keys: true
+  swagger-ui:
+    enabled: false

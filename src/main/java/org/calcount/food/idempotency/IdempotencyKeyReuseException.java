@@ -1,6 +1,6 @@
 package org.calcount.food.idempotency;
 
-/** The same key arrived with a different request: 422. */
+/** The same key arrived with a different request (another body hash for the same endpoint): 422. */
 public class IdempotencyKeyReuseException extends RuntimeException {
 
     public IdempotencyKeyReuseException(String key, String endpoint) {

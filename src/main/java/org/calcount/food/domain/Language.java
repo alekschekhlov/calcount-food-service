@@ -4,7 +4,12 @@ import jakarta.persistence.Converter;
 
 /** Languages of users and food names, each with its PostgreSQL text-search configuration. */
 public enum Language {
-    RU("russian"), ES("spanish"), EN("english");
+    /** Russian. */
+    RU("russian"),
+    /** Spanish. */
+    ES("spanish"),
+    /** English; the fallback for users and for names. */
+    EN("english");
 
     private final String textSearchConfig;
 
@@ -30,6 +35,7 @@ public enum Language {
         return java.util.Optional.empty();
     }
 
+    /** Name of the PostgreSQL {@code regconfig} used to build and query {@code food_names.tsv} for this language. */
     public String textSearchConfig() {
         return textSearchConfig;
     }

@@ -15,11 +15,13 @@ abstract class LowerCaseEnumConverter<E extends Enum<E>> implements AttributeCon
         this.type = type;
     }
 
+    /** @return the lowercase constant name, or null for null */
     @Override
     public String convertToDatabaseColumn(E value) {
         return value == null ? null : value.name().toLowerCase(Locale.ROOT);
     }
 
+    /** @return the constant for a stored value, case-insensitive; throws IllegalArgumentException for an unknown one */
     @Override
     public E convertToEntityAttribute(String value) {
         return value == null ? null : Enum.valueOf(type, value.toUpperCase(Locale.ROOT));

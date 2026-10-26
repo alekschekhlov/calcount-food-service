@@ -6,3 +6,6 @@ management:
     health:
       # Tests assert which indicators belong to which probe group.
       show-components: always
+springdoc:
+  # Test-only controllers (idempotency tests) must not leak into docs/openapi.yaml.
+  paths-to-exclude: /test/**

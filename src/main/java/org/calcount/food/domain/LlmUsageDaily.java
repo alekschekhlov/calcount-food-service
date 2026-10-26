@@ -11,20 +11,26 @@ import java.time.LocalDate;
 @Table(name = "llm_usage_daily")
 public class LlmUsageDaily {
 
+    /** Primary key (user_id, usage_date, model). */
     @Embeddable
     public record Id(Long userId, LocalDate usageDate, String model) {}
 
     @EmbeddedId
     private Id id;
 
+    /** Number of Claude requests counted in this row. */
     private int requests;
 
+    /** Uncached input tokens, summed over the requests. */
     private long inputTokens;
 
+    /** Output tokens, summed over the requests. */
     private long outputTokens;
 
+    /** Input tokens served from the prompt cache. */
     private long cacheReadTokens;
 
+    /** Input tokens written to the prompt cache. */
     private long cacheWriteTokens;
 
     protected LlmUsageDaily() {}

@@ -12,6 +12,22 @@ related sections). Schema: `src/main/resources/db/migration/V1__init.sql`, copie
 - Defaults: `jdbc:postgresql://localhost:5432/calories`, user and password `calories`. Override with
   `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`.
 
+## API
+
+The REST API is described in OpenAPI 3.1: [docs/openapi.yaml](docs/openapi.yaml). A running instance
+serves the same description at `/v3/api-docs` (JSON) and `/v3/api-docs.yaml`; import either into
+Postman, Insomnia or a client generator. The description is generated from the controllers
+(`@Operation`, `@Schema`), and `OpenApiDocumentTest` fails when the committed file is out of date.
+After changing an endpoint or a DTO:
+
+```
+./gradlew test --tests '*OpenApiDocumentTest' -Dopenapi.update=true
+```
+
+Rules that hold for every endpoint: users are identified by the internal `userId`; POST and PATCH need
+an `Idempotency-Key` header (kept 7 days); errors are Problem Details (`application/problem+json`,
+`type` = `urn:calcount:problem:<code>`).
+
 ## Configuration
 
 | Variable | Source | Meaning |

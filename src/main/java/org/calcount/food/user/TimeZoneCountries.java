@@ -22,6 +22,11 @@ public class TimeZoneCountries {
 
     private final Map<String, String> countryByZone = new HashMap<>();
 
+    /**
+     * Loads {@code zone.tab} from the classpath once.
+     *
+     * @throws UncheckedIOException if the file cannot be read
+     */
     public TimeZoneCountries() {
         try (var reader = new BufferedReader(new InputStreamReader(
                 new ClassPathResource("zone.tab").getInputStream(), StandardCharsets.UTF_8))) {
@@ -40,6 +45,7 @@ public class TimeZoneCountries {
         }
     }
 
+    /** ISO 3166-1 alpha-2 code of the zone's country, empty for an unknown or country-less zone (e.g. UTC). */
     public Optional<String> countryOf(String zoneId) {
         return Optional.ofNullable(countryByZone.get(zoneId));
     }

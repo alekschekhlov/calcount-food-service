@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * </ol>
  * A failed action rolls the key back, so the retry runs again. {@code request} is whatever
  * defines the request: the body plus any path or query parameter that changes the outcome.
+ * Stored in {@code idempotency_keys}; old rows are removed by {@link IdempotencyCleanup}.
  */
 @Service
 public class IdempotentExecutor {
@@ -43,6 +44,20 @@ public class IdempotentExecutor {
         this.properties = properties;
     }
 
+    /**
+     * Runs {@code action} once for this key and endpoint, or replays its stored response. Must run
+     * inside the caller's business transaction, and the action's database writes join it: the key
+     * row and the change commit or roll back together. If the action throws, nothing is stored.
+     *
+     * @param key the Idempotency-Key header
+     * @param endpoint the route, e.g. "POST /entries"; the key is unique per endpoint
+     * @param request what defines the request; serialized with sorted keys and hashed (SHA-256)
+     * @param responseType type to read a stored body back as
+     * @param action the business logic, called only by the request that owns the key
+     * @return the action's response, or the stored one on a repeat
+     * @throws IdempotencyKeyReuseException (422) if the key was used with a different request
+     * @throws IdempotencyConflictException (409) if a concurrent request with this key holds the lock past the lock timeout
+     */
     @Transactional
     public <T> IdempotentResponse<T> execute(String key, String endpoint, Object request,
             Class<T> responseType, Supplier<IdempotentResponse<T>> action) {
@@ -62,7 +77,13 @@ public class IdempotentExecutor {
         return result;
     }
 
-    /** True if this transaction inserted the key row and so owns the request. */
+    /**
+     * True if this transaction inserted the key row and so owns the request. A duplicate in flight
+     * blocks on the primary-key lock of the first insert, so a short transaction-local
+     * {@code lock_timeout} turns an endless wait into a 409. It is restored right after, so the
+     * business action keeps the normal timeout. The placeholder status 0 marks a row whose
+     * response is not stored yet.
+     */
     private boolean claim(String key, String endpoint, String hash) {
         String previous = jdbc.sql("SELECT current_setting('lock_timeout')").query(String.class).single();
         setLockTimeout(properties.lockTimeout().toMillis() + "ms");
@@ -87,7 +108,7 @@ public class IdempotentExecutor {
         return inserted == 1;
     }
 
-    /** Postgres reports a lock timeout as SQL state 55P03; Spring does not always classify it. */
+    /** Postgres reports a lock timeout as SQL state 55P03; Spring does not always classify it, so the cause chain is searched. */
     private static boolean isLockTimeout(DataAccessException e) {
         if (e instanceof CannotAcquireLockException) {
             return true;
@@ -100,11 +121,13 @@ public class IdempotentExecutor {
         return false;
     }
 
+    /** {@code set_config(..., true)}: lasts until the end of this transaction only. */
     private void setLockTimeout(String value) {
         jdbc.sql("SELECT set_config('lock_timeout', :value, true)").param("value", value)
                 .query(String.class).single();
     }
 
+    /** Reads the committed row of an earlier request and compares hashes. */
     private <T> IdempotentResponse<T> replay(String key, String endpoint, String hash, Class<T> responseType) {
         var stored = jdbc.sql("""
                 SELECT request_hash, http_status, response::text AS response
