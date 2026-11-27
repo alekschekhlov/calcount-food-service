@@ -1,6 +1,8 @@
+# The build stage always runs on the machine doing the build (--platform=$BUILDPLATFORM): the jar is the same for
+# every CPU, so there is no reason to run Gradle under CPU emulation when building the arm64 image.
 # Build on the JDK, run on the JRE as a non-root user. The jar is split into layers so a code
 # change rebuilds only the application layer, not the dependencies.
-FROM eclipse-temurin:25-jdk AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts ./
 COPY gradle gradle
